@@ -23,7 +23,7 @@ export async function handleBookingRequest(request, response, url, send) {
       JOIN rooms r ON r.id = b.room_id
     `;
     const rows = owner
-      ? db.prepare(`${baseQuery} WHERE b.owner = ? ORDER BY b.date ASC, b.id ASC`).all(owner)
+      ? db.prepare(`${baseQuery} WHERE b.owner = ? ORDER BY b.date ASC, b.start_time ASC, b.id ASC`).all(owner)
       : db.prepare(`${baseQuery} ORDER BY b.date ASC, b.start_time ASC, b.id ASC`).all();
     return answer(response, 200, rows);
   }
@@ -64,7 +64,7 @@ export async function handleBookingRequest(request, response, url, send) {
       const clash = clashStmt.get(roomId, date, endTime, startTime);
       if (clash) return answer(response, 409, {error: 'Phòng đã có người đặt trong giờ này'});
       db.prepare("INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, 'booked')").run(
-        roomId, owner.trim(), title.trim(), date, startTime, endTime,
+        roomId, owner, title, date, startTime, endTime,
       );
       return answer(response, 201, {ok: true});
     }
@@ -121,7 +121,7 @@ export async function handleBookingRequest(request, response, url, send) {
   }
 
   const cancelMatch = url.pathname.match(/^\/api\/bookings\/(\d+)\/cancel$/);
-  if (request.method === 'PATCH' && cancelMatch) {
+  if ((request.method === 'PATCH' || request.method === 'POST') && cancelMatch) {
     const bookingId = Number(cancelMatch[1]);
     let raw = '';
     for await (const chunk of request) raw += chunk;
@@ -140,8 +140,6 @@ export async function handleBookingRequest(request, response, url, send) {
       .prepare('SELECT id, status, series_id AS seriesId, date, start_time AS startTime FROM bookings WHERE id = ?')
       .get(bookingId);
     if (!existing) return answer(response, 404, {error: 'Không tìm thấy lịch đặt'});
-
-    if (existing.status === 'cancelled') return answer(response, 409, {error: 'Lịch này đã được hủy'});
 
     const current = getCurrentLocalDateTime();
     let cancelledIds = [];
@@ -163,8 +161,10 @@ export async function handleBookingRequest(request, response, url, send) {
       if (!isBookingNotStarted(existing, current)) {
         return answer(response, 409, {error: 'Không thể hủy lịch đã bắt đầu hoặc đã qua'});
       }
-      db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(bookingId);
-      cancelledIds = [bookingId];
+      if (existing.status === 'booked') {
+        db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(bookingId);
+        cancelledIds = [bookingId];
+      }
     }
 
     return answer(response, 200, {ok: true, id: bookingId, status: 'cancelled', cancelledIds});

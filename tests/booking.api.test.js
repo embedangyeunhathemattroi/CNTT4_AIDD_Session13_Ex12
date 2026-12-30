@@ -351,6 +351,121 @@ describe('Booking API', () => {
     assert.equal(res.status, 404);
   });
 
+  it('sorts owner-filtered bookings by date then start_time, not by creation order', async () => {
+    const lateCreatedEarlyTime = await api('/api/bookings', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomId: 1,
+        owner: 'OrderTest',
+        title: 'Tao truoc, gio tre',
+        date: '2032-02-01',
+        startTime: '14:00',
+        endTime: '15:00',
+      }),
+    });
+    assert.equal(lateCreatedEarlyTime.status, 201);
+
+    const earlyCreatedLateTime = await api('/api/bookings', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomId: 2,
+        owner: 'OrderTest',
+        title: 'Tao sau, gio som',
+        date: '2032-02-01',
+        startTime: '09:00',
+        endTime: '10:00',
+      }),
+    });
+    assert.equal(earlyCreatedLateTime.status, 201);
+
+    const list = (await api('/api/bookings?owner=OrderTest')).body;
+    assert.deepEqual(
+      list.map((b) => b.startTime),
+      ['09:00', '14:00'],
+    );
+  });
+
+  it('stores owner and title exactly as sent, without trimming whitespace', async () => {
+    const createRes = await api('/api/bookings', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomId: 1,
+        owner: ' Linh ',
+        title: ' Hop co khoang trang ',
+        date: '2032-02-02',
+        startTime: '09:00',
+        endTime: '10:00',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
+    const list = (await api('/api/bookings')).body;
+    const created = list.find((b) => b.date === '2032-02-02' && b.startTime === '09:00');
+    assert.ok(created);
+    assert.equal(created.owner, ' Linh ');
+    assert.equal(created.title, ' Hop co khoang trang ');
+  });
+
+  it('accepts POST (not only PATCH) on the cancel endpoint', async () => {
+    const createRes = await api('/api/bookings', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomId: 2,
+        owner: 'Nam',
+        title: 'Huy bang POST',
+        date: '2032-02-03',
+        startTime: '09:00',
+        endTime: '10:00',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await api('/api/bookings?owner=Nam')).body.find(
+      (b) => b.title === 'Huy bang POST' && b.date === '2032-02-03',
+    );
+    assert.ok(created);
+
+    const cancelRes = await api(`/api/bookings/${created.id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({scope: 'single'}),
+    });
+    assert.equal(cancelRes.status, 200);
+    assert.equal(cancelRes.body.status, 'cancelled');
+  });
+
+  it('treats cancelling an already-cancelled future booking as a no-op success, not an error', async () => {
+    const createRes = await api('/api/bookings', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomId: 3,
+        owner: 'Nam',
+        title: 'Huy hai lan',
+        date: '2032-02-04',
+        startTime: '09:00',
+        endTime: '10:00',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await api('/api/bookings?owner=Nam')).body.find(
+      (b) => b.title === 'Huy hai lan' && b.date === '2032-02-04',
+    );
+    assert.ok(created);
+
+    const firstCancel = await api(`/api/bookings/${created.id}/cancel`, {
+      method: 'PATCH',
+      body: JSON.stringify({scope: 'single'}),
+    });
+    assert.equal(firstCancel.status, 200);
+    assert.deepEqual(firstCancel.body.cancelledIds, [created.id]);
+
+    const secondCancel = await api(`/api/bookings/${created.id}/cancel`, {
+      method: 'PATCH',
+      body: JSON.stringify({scope: 'single'}),
+    });
+    assert.equal(secondCancel.status, 200);
+    assert.equal(secondCancel.body.status, 'cancelled');
+    assert.deepEqual(secondCancel.body.cancelledIds, []);
+  });
+
   function localIsoDate(offsetDays = 0) {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
