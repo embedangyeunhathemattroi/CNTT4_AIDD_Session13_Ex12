@@ -1,0 +1,14 @@
+$ git checkout -b refactor
+Switched to a new branch 'refactor'
+
+$ git apply docs/refactor.diff --check
+(không có lỗi → áp được)
+CHECK OK
+
+$ git apply docs/refactor.diff
+APPLIED
+
+$ ls server/
+bookings.js
+db.js
+index.js

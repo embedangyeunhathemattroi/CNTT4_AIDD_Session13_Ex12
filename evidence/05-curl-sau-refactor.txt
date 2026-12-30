@@ -1,0 +1,20 @@
+
+### Diff 1 - GET /api/bookings?owner=OrderTest (sau khi tao A luc 14:00 truoc, B luc 09:00 sau, cung ngay)
+Yêu cầu: POST A(14:00) roi POST B(09:00), roomId khac nhau, cung owner='OrderTest', cung date='2099-02-01'; sau do GET /api/bookings?owner=OrderTest
+Response: HTTP 200 [{"title":"A-tao-truoc-gio-tre","startTime":"14:00","id":4},{"title":"B-tao-sau-gio-som","startTime":"09:00","id":5}]
+
+### Diff 2 - gia tri owner/title luu trong DB sau khi POST owner=' TrimTest ', title=' Trim Title '
+Yêu cầu: POST /api/bookings voi owner=' TrimTest ' (co khoang trang dau/cuoi), title=' Trim Title '; sau do GET /api/bookings va doc truong owner/title cua booking vua tao
+Response: HTTP 201 {"owner":"\"TrimTest\"","title":"\"Trim Title\""}
+
+### Diff 3 - gui POST (thay vi PATCH) toi /api/bookings/7/cancel
+Yêu cầu: POST /api/bookings/7/cancel voi body {"scope":"single"}
+Response: HTTP 404 {"error":"Không tìm thấy"}
+
+### Diff 4a - huy lan 1 (PATCH) booking id=8 (dang o trang thai booked, thuoc tuong lai)
+Yêu cầu: PATCH /api/bookings/8/cancel voi body {"scope":"single"}
+Response: HTTP 200 {"ok":true,"id":8,"status":"cancelled","cancelledIds":[8]}
+
+### Diff 4b - huy lan 2 (PATCH) CUNG booking id=8 (da o trang thai cancelled tu lan 1)
+Yêu cầu: PATCH /api/bookings/8/cancel voi body {"scope":"single"} (goi lai lan nua)
+Response: HTTP 409 {"error":"Lịch này đã được hủy"}
